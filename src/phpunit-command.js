@@ -96,25 +96,41 @@ module.exports = class PhpUnitCommand {
     }
 
     get method() {
-        let line = vscode.window.activeTextEditor.selection.active.line;
-        let method;
-
-        while (line > 0) {
-            const lineText = vscode.window.activeTextEditor.document.lineAt(line).text;
-            const match = this.isPest ?
-                lineText.match(/^\s*(?:it|test)\(([^,)]+)/m) :
-                lineText.match(/^\s*(?:public|private|protected)?\s*function\s*(\w+)\s*\(.*$/);
-
-            if (match) {
-                method = match[1];
-                break;
-            }
-            line = line - 1;
-        }
-
-        return method;
-    }
-
+	    let line = vscode.window.activeTextEditor.selection.active.line;
+	    let method;
+	    let braceDepth = 0;
+	    let inClassScope = false;
+	
+	    while (line > 0) {
+	        const lineText = vscode.window.activeTextEditor.document.lineAt(line).text;
+	        
+	        // Track brace depth to understand scope
+	        const openBraces = (lineText.match(/{/g) || []).length;
+	        const closeBraces = (lineText.match(/}/g) || []).length;
+	        braceDepth += closeBraces - openBraces; // Going backwards, so reverse logic
+	        
+	        // Check if we're at class level (depth should be 1 for class methods)
+	        if (braceDepth <= 1) {
+	            const match = this.isPest ?
+	                lineText.match(/^\s*(?:it|test)\(([^,)]+)/m) :
+	                lineText.match(/^\s*(?:public|private|protected)?\s*function\s*(\w+)\s*\(.*$/);
+	
+	            if (match) {
+	                method = match[1];
+	                break;
+	            }
+	        }
+	        
+	        // Stop if we've gone too far up (hit class declaration or beyond)
+	        if (lineText.match(/^\s*(?:class|trait|interface)\s+\w+/)) {
+	            break;
+	        }
+	        
+	        line = line - 1;
+	    }
+	
+	    return method;
+	}
     _isPest() {
         const start = Date.now();
         const composerJson = findUp.sync('composer.json', { cwd: vscode.window.activeTextEditor.document.fileName });
